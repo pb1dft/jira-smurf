@@ -1,6 +1,6 @@
-[![jira-smurf turns your Jira Cloud project into an interactive Gantt chart](documentation/social-cards/social-preview.png)](https://github.com/rolfchess/jira-smurf)
+[![jira-smurf turns your Jira project into an interactive Gantt chart](documentation/social-cards/social-preview.png)](https://rolfchess.github.io/jira-smurf/)
 
-`jira-smurf` is a command-line tool for planning and reporting on Jira Cloud projects. Use it to:
+`jira-smurf` is a command-line tool for planning and reporting on Jira projects. Use it to:
 
 - Export a project's stories as CSV or HTML.
 - Schedule work across a team and create an interactive Gantt chart.
@@ -12,7 +12,8 @@
 [HTML export](https://rolfchess.github.io/jira-smurf/demo/plannings/stories.html) ·
 [CSV export](demo/plannings/stories.csv) · [Velocity report](demo/plannings/velocity.txt)
 
-`jira-smurf` supports Jira Cloud. Jira Data Center is currently unsupported.
+`jira-smurf` supports Jira Cloud and Jira Data Center or Server (on-premise). See
+[Jira Data Center](documentation/getting-started.md#jira-data-center) for the on-premise setup.
 
 ## Compared with Jira apps
 
@@ -25,16 +26,18 @@ show the projected end date over time and the budget for each epic.
 |                                                               | jira-smurf  | [Jira Plans][plans] | [Jira Timeline][timeline] | [BigPicture][bigpicture] | [Structure Gantt][structure] | [WBS Gantt-Chart][wbs] | [TeamBoard ProScheduler][teamboard] |
 | ------------------------------------------------------------- | :---------: | :-----------------: | :-----------------------: | :----------------------: | :--------------------------: | :--------------------: | :---------------------------------: |
 | Gantt chart of epics and stories                              | ![yes][yes] |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
+| Plans across several spaces                                   | ![yes][yes] |     ![yes][yes]     |         ![no][no]         |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Free                                                          | ![yes][yes] |      ![no][no]      |        ![yes][yes]        |        ![no][no]         |          ![no][no]           |   ![partly][partly]    |          ![partly][partly]          |
 | Open source                                                   | ![yes][yes] |      ![no][no]      |         ![no][no]         |        ![no][no]         |          ![no][no]           |       ![no][no]        |              ![no][no]              |
 | Jira Cloud                                                    | ![yes][yes] |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
-| Jira Data Center (on-premise)                                 |  ![no][no]  |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
+| Jira Data Center (on-premise)                                 | ![yes][yes] |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Runs inside Jira                                              |  ![no][no]  |     ![yes][yes]     |        ![yes][yes]        |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Change dates by dragging bars                                 |  ![no][no]  |     ![yes][yes]     |        ![yes][yes]        |   ![unknown][unknown]    |         ![yes][yes]          |      ![yes][yes]       |         ![unknown][unknown]         |
 | Plans stories across the team automatically                   | ![yes][yes] |  ![partly][partly]  |    ![unknown][unknown]    |    ![partly][partly]     |      ![partly][partly]       |  ![unknown][unknown]   |          ![partly][partly]          |
 | Durations from story points and hours per point               | ![yes][yes] |  ![partly][partly]  |    ![unknown][unknown]    |    ![partly][partly]     |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Working hours per person and weekday, days off, holidays      | ![yes][yes] |      ![no][no]      |    ![unknown][unknown]    |       ![yes][yes]        |      ![partly][partly]       |   ![partly][partly]    |          ![partly][partly]          |
 | Dependencies from Jira links move the plan                    | ![yes][yes] |     ![yes][yes]     |         ![no][no]         |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
+| Highlight the critical path                                   | ![yes][yes] |  ![partly][partly]  |         ![no][no]         |       ![yes][yes]        |         ![yes][yes]          |      ![yes][yes]       |             ![yes][yes]             |
 | Compare with any earlier plan: moved, new and removed stories | ![yes][yes] |      ![no][no]      |    ![unknown][unknown]    |    ![partly][partly]     |      ![partly][partly]       |   ![partly][partly]    |          ![partly][partly]          |
 | Trend of the planned end date                                 | ![yes][yes] | ![unknown][unknown] |    ![unknown][unknown]    |   ![unknown][unknown]    |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Progress inside the bars                                      | ![yes][yes] | ![unknown][unknown] |     ![partly][partly]     |   ![unknown][unknown]    |     ![unknown][unknown]      |   ![partly][partly]    |         ![unknown][unknown]         |
@@ -44,41 +47,53 @@ show the projected end date over time and the budget for each epic.
 | Measured hours per story point                                | ![yes][yes] | ![unknown][unknown] |    ![unknown][unknown]    |   ![unknown][unknown]    |     ![unknown][unknown]      |  ![unknown][unknown]   |         ![unknown][unknown]         |
 | Interactive chart for people without a Jira account           | ![yes][yes] |  ![partly][partly]  |     ![partly][partly]     |   ![unknown][unknown]    |      ![partly][partly]       |   ![partly][partly]    |         ![unknown][unknown]         |
 | Export stories as CSV or a spreadsheet                        | ![yes][yes] |     ![yes][yes]     |    ![unknown][unknown]    |    ![partly][partly]     |     ![unknown][unknown]      |      ![yes][yes]       |         ![unknown][unknown]         |
+| Export the chart as a PDF                                     | ![yes][yes] |      ![no][no]      |         ![no][no]         |    ![partly][partly]     |         ![yes][yes]          |       ![no][no]        |             ![yes][yes]             |
 
 ![yes][yes]: yes, ![partly][partly]: partly, ![no][no]: no, ![unknown][unknown]: the vendor's
 listing and documentation do not say. The table is based on the Marketplace listings and the
-vendors' documentation on 5 December 2026.
+vendors' documentation on 7 and 8 December 2026.
 
 Details behind the comparison:
 
 - WBS Gantt-Chart and TeamBoard ProScheduler are free for up to 10 users.
+- Jira Timeline shows the work of one space only. Jira Plans can plan across spaces, but only with a
+  paid Premium or Enterprise plan. WBS Gantt-Chart and TeamBoard ProScheduler plan across spaces for
+  free up to 10 users, and WBS Gantt-Chart shows each space as its own group of rows. So `jira-smurf`
+  is the only tool here that plans across spaces for free, whatever the size of the team.
 - Jira Plans plans by sprint, in story points per sprint, and assumes a 40-hour week for everyone.
   BigPicture, Structure Gantt and TeamBoard ProScheduler move dates for dependencies and overloaded
   people, but do not plan unassigned work across the team.
+- The critical path is the chain of stories that decides when the plan is finished: when one of them
+  is late, the whole plan is late. Jira Plans can show the issues that one issue depends on, but you
+  have to pick that issue yourself, because Plans does not work out the critical path for you. In
+  `jira-smurf`, the critical path also takes the workload of each person into account. When Alice
+  has to finish one story before she can start the next, both stories can be on the critical path,
+  even if they do not depend on each other in Jira. Point at a story on the path to see why it
+  starts when it does.
 - The other apps show a saved baseline as a grey bar behind each task. In BigPicture, comparing with
   saved versions needs the Enterprise edition.
-- Jira Plans and Timeline export a picture of the chart, Structure Gantt a PDF or image file and WBS
-  Gantt-Chart an Excel file, so those charts can no longer be filtered or zoomed. A `jira-smurf`
-  chart is one HTML file that works in any browser.
+- Jira Plans and Timeline export an image of the chart, and WBS Gantt-Chart an Excel file.
+  Structure Gantt and TeamBoard ProScheduler export a PDF, and BigPicture only with the paid
+  BigTemplate app. The **Export PDF** button of `jira-smurf` saves the whole chart as one PDF page
+  through the print dialog of the browser. None of these files can be filtered or zoomed, but a
+  `jira-smurf` chart is also one HTML file that works in any browser.
 - The [hours import](documentation/hours-import.md) writes worklogs to Jira and reads Qics exports;
   the Gantt chart itself only reads.
+
+<!-- prettier-ignore-start -->
 
 [yes]: documentation/icons/yes.svg
 [no]: documentation/icons/no.svg
 [partly]: documentation/icons/partly.svg
 [unknown]: documentation/icons/unknown.svg
-[plans]:
-  https://support.atlassian.com/jira-software-cloud/docs/how-does-the-auto-scheduler-in-advanced-roadmaps-work/
-[timeline]:
-  https://support.atlassian.com/jira-software-cloud/docs/what-is-the-timeline-view-and-how-do-i-use-it/
-[bigpicture]:
-  https://marketplace.atlassian.com/apps/1212259/bigpicture-ppm-portfolio-project-management-for-jira
-[structure]:
-  https://marketplace.atlassian.com/apps/1217809/gantt-charts-for-structure-ppm-jira-roadmaps-tempo
-[wbs]:
-  https://marketplace.atlassian.com/apps/1211768/wbs-gantt-chart-for-jira-enterprise-project-management
-[teamboard]:
-  https://marketplace.atlassian.com/apps/1223423/project-management-resource-planning-gantt-chart-for-jira
+[plans]: https://support.atlassian.com/jira-software-cloud/docs/how-does-the-auto-scheduler-in-advanced-roadmaps-work/
+[timeline]: https://support.atlassian.com/jira-software-cloud/docs/what-is-the-timeline-view-and-how-do-i-use-it/
+[bigpicture]: https://marketplace.atlassian.com/apps/1212259/bigpicture-ppm-portfolio-project-management-for-jira
+[structure]: https://marketplace.atlassian.com/apps/1217809/gantt-charts-for-structure-ppm-jira-roadmaps-tempo
+[wbs]: https://marketplace.atlassian.com/apps/1211768/wbs-gantt-chart-for-jira-enterprise-project-management
+[teamboard]: https://marketplace.atlassian.com/apps/1223423/project-management-resource-planning-gantt-chart-for-jira
+
+<!-- prettier-ignore-end -->
 
 ## Quick start
 
@@ -96,7 +111,9 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Add your Jira details to `.env`. Use a scoped, read-only API token for planning and exports. The
+Add your Jira details to `.env`. On Jira Cloud, use a scoped, read-only API token for planning and
+exports; on Data Center, a personal access token
+([Jira Data Center](documentation/getting-started.md#jira-data-center)). The
 [token setup instructions](documentation/getting-started.md#rights-of-the-api-token) explain which
 scopes to select. [Importing hours](documentation/hours-import.md#write-access-to-jira) requires
 permission to write worklogs.

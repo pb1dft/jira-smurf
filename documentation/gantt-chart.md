@@ -4,11 +4,14 @@ Open the [demo chart](https://rolfchess.github.io/jira-smurf/demo/plannings/gant
 controls with sample Jira data.
 
 The chart supports zooming, searching, and filtering by team member. Select several members—or
-“Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them.
+“Unassigned”—to combine their work. Done stories are hidden initially; use the toolbar to show them. With `--history`, done stories of
+earlier plans stay in the chart, as [plan history](history.md) explains.
 The Story-column buttons collapse or expand every epic; the space rows stay open. Click an epic or a
 space in the Story column to collapse or expand only that one.
 
-Select Day, Week, Month or Quarter to set the chart scale. Filtering then keeps that scale and the
+Select Day, Week, Month, Quarter, Half year or Year to set the chart scale. Half year shows the
+months under H1 and H2, and Year shows the quarters. These two fill the view with the next 6 or 12
+months, starting at the moment the chart was made. Filtering then keeps that scale and the
 dates in view. Scroll to see work outside the visible dates. Before you select a scale, or after you
 select Fit All, filtering fits the chart to the visible stories. In every scale, the timeline has
 300 pixels of room after the last bar, so you can read the text next to it, and Fit All keeps that
@@ -36,7 +39,8 @@ downloaded.
   two-day estimate. Hover for dates and the difference.
 - Due dates appear as red diamonds. Point at a diamond to see its date. Unfinished work ending after
   its due date gets the overdue outline set by `past_due_color` and `past_due_blink` in `[visuals]`.
-- Epic rows show the total points of their visible stories.
+- Epic rows show the total points of their visible stories, and the total hours in the `hours`
+  column.
 - With `use_backlog_order` and `group_by_space`, the default, and epics in more than one Jira space,
   each space has a header row with its name and avatar above its epics. The row shows the total
   points of its visible stories, and a thin grey line in the timeline from the first start to the
@@ -48,20 +52,70 @@ downloaded.
   on one day overlap, with at most three marks and then `+N`. An absence of five working days or
   more is one bar in the member's color across all its days, with the initials on its first day and
   on each Monday. You can change that number of days with `days_off_bar_from` in `[visuals]`. In
-  month and quarter view each week or month shows a flag, with the number of holidays when there are
+  month, quarter, half year and year view each week, month or quarter shows a flag, with the number of holidays when there are
   more, and the marks of the members who are off in it. Hover over a mark or bar to see the names
   and dates. When you select team members with the name buttons above the chart, only their days off
   are marked. A day off outside the member's `in_team` periods is not marked, because the member has
   no work planned on that day. Choose another mark for holidays, or none, with `holiday_icon`, and
   turn off the marks and bars of days off with `enable_vacation_banners = false`, both in
   `[visuals]`.
-- Colors remain when printing or saving as PDF.
+- **Export PDF**, at the right of the toolbar, saves the whole chart as one PDF page: all the rows
+  that are shown and the whole timeline, in the current view (day, week, month, quarter, half year or
+  year), with all the sections below the chart open, such as the budget charts and the workload. Filters, selected team members and open or
+  closed epics are kept. The browser opens its print dialog: pick **Save as PDF** as the printer and
+  save. The proposed file name has the view in it, such as `Gantt Chart — 2026-12-07 (week view)`.
+  The toolbar is left out, and colors are kept. Printing the page in another way, such as with
+  Cmd+P or Ctrl+P, gives the same page. A chart larger than 19,000 pixels in either direction is
+  scaled down to fit, because PDF readers may not open larger pages.
+
+Check **Critical path** to outline the stories that set the end of the plan and fade all other
+stories. The bars of epics and spaces without a story on the critical path fade too, and so do the
+rows of all of these in the columns on the left. The tooltip of such a story says why it starts when
+it does, with or without the check. The color of the outline is `critical_path_color` in
+`[visuals]`.
 
 The Sprint column shows a story's latest sprint number. The Status column shows its current Jira
 status. `[columns]` in the configuration renames these columns and the Points column, or hides them.
 Search also matches epic badges. A search also shows the stories it finds that a filter hides, such
 as done stories, until you clear the search box. The rows it finds have a frame in the color of the
 search box, violet by default, and the number of matches shows under the search box.
+
+## Workload per developer
+
+Directly under the Gantt chart, the **Workload per developer** section has a row for each member of
+`[team]`. Click its title to open or close it; it is closed when the chart opens. Use it to find team
+members with available time in the plan.
+
+Each row is one bar along the timeline, like the bars of the stories above it. It follows the
+chart: when you scroll sideways or pick another view, it moves with it, so each part is under the
+same dates as the stories. The bar has three kinds of parts:
+
+- **work**, in green: the open stories planned for the member, including the stories the planner
+  assigned (`AUTO`). Done work does not count;
+- **time off**, in grey as the weekends: the member's days off and the holidays;
+- **available**, in red: time the member works but has nothing planned, for example while a
+  story waits for its Start date or for another story, or after their last story.
+
+So available time shows as an interruption in the green bar, at the moment it happens. As in the
+plan, a member's hours of a day are spread over the whole day: a story that ends at noon leaves the
+rest of that day available. In a scale of days, where the chart shows weekends and holidays in grey,
+the days off, holidays and days the member does not work are grey in the section too, and the bar
+stops for them. In the other scales, the chart does not show those days, so the bar runs on without
+a break. Only time off of `days_off_bar_from` working days or more, 5 by default, stays grey there,
+as it is long enough to be a bar in the date header too. The bar starts at the Today line and ends
+with the last open story of the plan. Hover over a part to see its kind, dates and hours, such as
+`Alice Baker: available, 22 Dec – 24 Dec, 20 h`. Next to each name are the member's available hours
+in the dates in view, which the header of the section shows: zoom out or scroll to count a longer
+or a later stretch of time. At the Year and Half year levels they are the hours of the 12 or 6 months
+from the left edge of the view, so from now until you scroll. With `max_hours_per_year` they are
+that budget for the months in view from now on, while the member is in the team, without the planned
+work, so below 0 when a member has more work than budget. The section has a row for each team member
+with stories in the chart, the same names as the buttons above the chart, which also select the rows of
+the section. Export PDF prints the section and the other sections below the chart open, with the
+hours of the dates on screen. The plan never gives a member more work
+than their hours, so too much work shows as later end dates in the chart, not in this section. Leave
+out the section with `show_workload = false` in `[visuals]`, and choose other colors with
+`workload_work_color`, `workload_off_color` and `workload_available_color`.
 
 ## Budget per epic
 
@@ -79,11 +133,14 @@ epic needs logged hours to have a chart.
   week of the first story with an estimate. Open stories without points or an Original estimate
   count as 0 and are listed in a warning when the chart is made.
 
-A dotted vertical line marks the current week. Hover over a week to see its three values.
+A dotted vertical line marks the current week. Hover over a week to see its three values. The
+section is open at first; click its title to close or open it, as the workload section.
 
 Only epics whose Jira status is in `budget_statuses` show a chart, by default `In Development`.
 Check **Show done stories** to show the charts of all epics. Turn the section off with
-`show_budget = false` in `[visuals]`, and the trend chart with `show_trend = false`.
+`show_budget = false` in `[visuals]`, and the trend chart with `show_trend = false`. With the
+`components` setting or `--component`, the chart has no budget charts, because the hours logged on
+an epic also cover the stories of other components.
 
 ## Refreshing in the browser
 
@@ -94,9 +151,30 @@ python jira_smurf.py serve --history plannings
 `serve` opens `http://localhost:8000/` and adds a **Refresh from Jira** button. Each refresh fetches
 Jira data again and rereads `gantt.toml`. With `--history`, it also stores the refreshed plan and
 chart. When a refresh fails, one red line under the button shows the error; hover over it to read
-the whole message, and close it with the ×.
+the whole message, and close it with the ×. When the refreshed chart cannot be stored in the
+`--history` folder, the line says so; the chart in the browser is still up to date.
 
-The server binds only to `127.0.0.1`, because the chart contains Jira data. A chart opened directly
-from a file, or from another web server, has no refresh button.
+The server binds only to `127.0.0.1`, because the chart contains Jira data. It takes the port before
+it fetches from Jira, so a port in use stops `serve` at once. Open the chart as `localhost` or
+`127.0.0.1`. The server refuses requests for any other name, such as the computer's own name, so
+another web site cannot read the chart, and no other site can show the chart in a frame. A chart
+opened directly from a file, or from another web server, has no refresh button.
 
 See [plan history and trends](history.md) or [share a chart through Google Drive](sharing.md).
+
+## The chart library
+
+The chart is drawn with the [DHTMLX Gantt](https://dhtmlx.com/docs/products/dhtmlxGantt/) library,
+version 9.0.15, Standard edition, under the GPL 2.0 license. Each chart has the library inside it, so
+the HTML file is all you need to open or share the chart: it works offline and loads nothing from
+another site.
+
+The first chart on a computer downloads the library from the DHTMLX CDN and keeps it in
+`~/.cache/jira-smurf/dhtmlx-gantt-9.0.15` (or under `$XDG_CACHE_HOME`). Later runs read that copy.
+Before the library goes into a chart, its SHA-256 is checked against the hash of version 9.0.15 in
+the tool. When DHTMLX publishes a new version at the same address, or the file was changed, the hash
+differs: the run stops with an error and the file is not kept. A changed copy in the cache is
+downloaded again. A newer version needs a change of `LIBRARY_VERSION` and the hashes in
+`smurf/library.py`, after checking the new files. The demo chart in this repository loads the
+library from the CDN, so the GPL library is not part of the repository.
+

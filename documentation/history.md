@@ -3,9 +3,22 @@
 Use `--history DIR` to store each plan as `DIR/plan-YYYY-MM-DD.json`. A later run on the same day
 replaces that day's snapshot.
 
+Each snapshot is a JSON file with the date of the run and, for each story, its key, title, epic,
+issue type, assignee, status, progress, total and remaining hours, and planned start and end.
+Snapshots hold Jira data, such as titles and names, so keep the folder as private as the chart.
+
 ```bash
 python jira_smurf.py gantt -o gantt.html --history plannings
 ```
+
+With `--history`, a done story that was in an earlier plan stays in the chart, even when the
+configuration no longer finds it. For example, a bug from the open sprint stays in the chart after
+the sprint closes, and you see it when you check **Show done stories**. The chart fetches all these
+stories from Jira in one search, so a long history does not make a run much slower. A story from an
+earlier plan that is still open is not planned again, because nothing in the configuration asks for
+it, so a comparison lists it as no longer in the plan.
+With `components` or `--component`, only the done stories of those components stay, because the
+history folder may also hold plans of other components.
 
 ## Comparing with an earlier plan
 
@@ -45,16 +58,20 @@ While a plan is compared:
 - the line of an epic or space covers the same stories as its bar: with done stories hidden, only
   its open stories. An epic without stories is not planned, so it does not count in the line or the
   Moved value of its space;
-- a yellow outline marks an open story that the compared plan said would be done by now, and the
-  tooltip says "Planned to be done by now". If the story is later than its due date (the red diamond
-  marker), it gets the red blinking outline instead.
-- a final gray group lists the stories that were open in that plan and are no longer in the current
-  plan, with their dates and status in that plan.
+- a yellow outline marks an open story that the compared plan said would be done by the time the
+  chart was made, and the tooltip says "Planned to be done by now". The chart uses that moment, not
+  the day you open it, so it says the same on every day. If the story is later than its due date
+  (the red diamond marker), it gets the red blinking outline instead.
+- a final gray group, **No longer in the plan**, lists the stories that were open in that plan and
+  are no longer in the current plan, with their dates, status and assignee in that plan. The team
+  member filter applies to them through that assignee. Snapshots from before assignees were stored
+  have none, so their stories stay visible under every filter.
 
 The summary below the chart attributes changes in the plan end to new stories, changed estimates,
 removed work, and late stories.
 
-With at least two snapshots, the trend chart plots each epic's planned end at every run. A rising
-line means the expected end moved later. Under the chart, **Show as table** lists the same epics
+With at least two snapshots, the **Planned end date per run** section under the chart plots each
+epic's planned end at every run. The section is closed at first: click its title to open or close
+it. A rising line means the expected end moved later. Under the chart, a table lists the same epics
 with their planned end at the baseline and now. When the chart groups the epics by Jira space, the
 table has the same space header rows, and the last row, for the whole plan, is in bold.

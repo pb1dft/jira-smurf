@@ -18,8 +18,16 @@ demo/plannings/*
 
 # Python
 __pycache__/
+# Made by installing the project, such as with requirements.txt
+build/
+*.egg-info/
+# uv writes this when it runs the tests; the dependencies are in pyproject.toml
+uv.lock
 *.pyc
 .venv/
 
 # macOS
 .DS_Store
+
+# Editors
+.vscode/

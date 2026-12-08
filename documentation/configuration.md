@@ -44,10 +44,13 @@ The table below and `gantt.example.toml` show the other options.
 | -------------------------- | ---------------------------------------------------------------------------------------- |
 | `start_date`               | First planning day in `YYYY-MM-DD` format                                                |
 | `workdays`                 | Working days of a normal week; defaults to `["mon", "tue", "wed", "thu", "fri"]`         |
-| `default_hours`            | Estimate for a story, bug or task without points and without an Original estimate        |
+| `default_hours`            | Estimate for an issue without points and without an Original estimate; defaults to 40    |
 | `velocity`                 | Team hours per story point                                                               |
+| `max_hours_per_year`       | Budget of hours a member works in a year, such as `1646`; defaults to `0`, no budget     |
 | `estimate_source`          | `"points"` or `"hours"`: the estimate a story with both uses; defaults to `"points"`     |
 | `issue_types`              | Jira issue types that are planned and counted in the velocity; defaults to `["Story"]`   |
+| `epics_from_jira`          | Also plan every open epic of the project, in Jira rank order; defaults to `false`        |
+| `components`               | Jira components whose stories are planned; defaults to `[]`, every component             |
 | `include_open_sprints`     | Include every story in the active sprint                                                 |
 | `include_future_sprints`   | Include every story in future sprints                                                    |
 | `use_backlog_order`        | Use Jira backlog order instead of configuration order                                    |
@@ -74,15 +77,57 @@ planner uses whichever estimate is available and falls back to `default_hours` w
 When both are set, `estimate_source` controls which one the planner uses. The default `"points"`
 uses story points. Set it to `"hours"` to use Jira’s Original estimate.
 
+A number in `default_hours`, such as `default_hours = 40`, is the estimate of every issue type. An
+issue of another type is often much smaller than a story, however, so `default_hours` can also give
+the hours per Jira issue type. Write one line per type, and `default` for the types you do not list:
+
+```toml
+default_hours.default = 40
+default_hours.Bug = 8
+default_hours."Investigate potential issue" = 4
+```
+
+Without `default`, the types you do not list use 40 hours. Put quotes around a type name with
+spaces. The names and `default` match whatever their capitals. With only a few types, one line works
+too: `default_hours = {default = 40, "Bug" = 8}`. Such a table must fit on one line in TOML, and you
+cannot write `default_hours = 40` together with lines such as `default_hours.Bug = 8`, because TOML
+does not allow a setting to be both a number and a table. A type in `default_hours` must also be in
+`issue_types`, because the plan only fetches those types from epics and sprints; a run warns when
+one is missing.
+
+You can also write the hours per type as a `[default_hours]` section, but then it must come after
+all the settings at the top of the file. TOML puts every line after a `[section]` line into that
+section, so a setting such as `holidays` below it would become an issue type. The tool stops with an
+error that names the setting when that happens, for this and every other section.
+
 `issue_types` lists the Jira issue types that the plan takes from epics and sprints, and that the
 `velocity` command counts. The default is `["Story"]`, because bugs are normally part of the
 overhead: the time a team spends on them is in the hours that `velocity` measures, so the plan
 already allows for it. Add `"Bug"` or `"Task"` when the team estimates that work and wants to see it
 in the plan, such as `issue_types = ["Story", "Bug", "Task"]`. Measure the velocity again after the
 change, because those issues then count as planned work and no longer as overhead. Bugs and tasks
-use the same estimate rules as stories. An issue listed under `[stories]` is always planned,
+use the same estimate rules as stories, except that an issue without an estimate uses the hours of
+its type when `default_hours` lists the type. An issue listed under `[stories]` is always planned,
 whatever its type, so a bug listed there while `"Bug"` is not in `issue_types` is planned on top of
 the overhead that the velocity already includes.
+
+`epics_from_jira = true` takes the epics from Jira on every run: all epics of `JIRA_PROJECT` that are
+not done, in Jira rank order. A new epic is then in the next chart without a change to the
+configuration, and `[epics]` may stay empty. Epics listed under `[epics]` come first; keys in
+`exclude` are left out.
+
+`components` limits the plan to the stories of some Jira components, such as
+`components = ["Checkout", "Warehouse"]`. Only the stories with at least one
+of these components come from epics and sprints. An epic shows when it has such stories, or when it
+has no stories and one of the components itself. Stories under `[stories]` and the stories that
+others wait for are always planned. Without `components`, the plan has stories of every component.
+The `velocity` command does not use this setting. On the command line, `gantt` and `serve` take
+`--component NAME`, as often as needed, to plan other components for one run, and `--all` to plan
+every component.
+
+With `components`, the chart has no budget charts, because the hours logged on an epic also cover
+its stories in other components. Component names are not case-sensitive. A name that no project of
+the plan has stops the run, with a list of the components there are.
 
 ## Team availability
 
@@ -108,6 +153,14 @@ auto_assign = false
   has no date limit.
 - Member-level `auto_assign = false` prevents automatic assignment to that person. It has no effect
   when top-level `auto_assign` is false.
+- Top-level `max_hours_per_year`, such as `max_hours_per_year = 1646`, is the budget of hours a member
+  works in a year. It does not change the plan, which keeps the hours of the normal week. The
+  available hours next to each name in the Workload per developer section are then the budget of the
+  dates in view without the member's planned work: 1646 hours for 12 months, 823 for 6 months, and
+  1646 × months / 12 for another range. Only the dates from now on, and while the member is in the
+  team (`in_team`), have a budget, so dates in the past add nothing. Holidays and `days_off` come out of
+  the time outside the budget, so they do not lower it. More work than budget gives a number below 0.
+  A member's own `max_hours_per_year`, such as that of a part-timer, wins over the top-level one.
 
 ## Statuses, colors, and visuals
 
@@ -139,12 +192,17 @@ past_due_color = "#d62728"
 behind_baseline_blink = true
 behind_baseline_color = "#f2c200"
 search_color = "#9c27b0"
+critical_path_color = "#1a1a1a"
 days_off_bar_from = 5
 holiday_icon = "flag"
 enable_vacation_banners = true
 moved_rounding = 1
 show_trend = true
 show_budget = true
+show_workload = true
+workload_work_color = "#59a14f"
+workload_off_color = "#f0f0f0"
+workload_available_color = "#e15759"
 ```
 
 `[status_colors]` gives the rows of a status a background color, both in the Gantt chart and in the
@@ -154,9 +212,11 @@ All `[visuals]` settings are optional. `past_due_blink` and `past_due_color` set
 story or epic that ends after its due date: blinking and red by default. `behind_baseline_blink` and
 `behind_baseline_color` set the outline of a story that should have finished by now in the compared
 plan: still and yellow by default. `search_color` is the color of the search box while it has text,
-and of the frame around the rows it finds: violet by default. `days_off_bar_from` is the number of
+and of the frame around the rows it finds: violet by default. `critical_path_color` is the color of the
+outline of the stories on the critical path: near black by default. `days_off_bar_from` is the number of
 working days off in a row from which an absence is one bar in the date header, instead of a mark on
-each day: 5 by default. With 1, every day off is a bar. `holiday_icon` sets the red mark on each
+each day: 5 by default. With 1, every day off is a bar. In the month and quarter views, time off
+of that many working days or more also stays grey in the workload section. `holiday_icon` sets the red mark on each
 holiday in the date header: `"flag"`, the default, `"star"`, `"calendar"` for a small calendar page,
 `"dot"`, `"text"` for the letters HOL, or `"none"` for no mark. Holidays stay grey in the chart
 either way. With `enable_vacation_banners = false`, the date header shows no marks or bars for days
@@ -164,7 +224,12 @@ off; the planning still uses the days off. The date header takes up less vertica
 no markers to display. `moved_rounding` is the step in working days to which the Moved column
 rounds: 1 by default, so the column shows whole days. Use `0.5` for half days or `0.1` for one
 decimal. `show_trend` and `show_budget` turn the trend chart and the budget charts below the Gantt
-chart on or off: both are `true` by default.
+chart on or off: both are `true` by default. `show_workload = false` leaves out the
+[workload section](gantt-chart.md#workload-per-developer) under the chart: `true` by default.
+`workload_work_color`, `workload_off_color` and `workload_available_color` are the CSS colors of the
+work, time off and available parts of its bars: by default the green and red of the bars in the
+chart, and grey. The grey of time off
+is that of the weekends in the chart.
 
 ## Columns
 
@@ -229,7 +294,7 @@ is case-insensitive. Cascading select fields appear as `Parent > Child` and can 
 parent value alone.
 
 Find a custom field ID in its Jira settings URL (`id=10410` means `customfield_10410`) or through
-Jira's `/rest/api/3/field` endpoint.
+Jira's `/rest/api/2/field` endpoint, which works on Jira Cloud and Data Center.
 
 ## Work to include
 
@@ -244,7 +309,10 @@ List whole epics and individual stories by key:
 depends_on = ["APP-310"]
 ```
 
-`depends_on` makes a story wait for the listed stories. Jira issue links named in `dependency_links`
-work the same way.
+`depends_on` makes a story wait for the listed stories. One key can also be written as text, such as
+`depends_on = "APP-310"`. Jira issue links named in `dependency_links` work the same way.
+
+Every key under `[epics]`, `[stories]` and `depends_on` must look like an issue key, such as `APP-12`;
+otherwise the run stops with an error. Keys may be lowercase, such as `app-12`.
 
 Next: [learn how the planner schedules this work](planning.md).
