@@ -30,5 +30,7 @@ it in Drive and serve it with a Google Apps Script web app.
 The app reads the file on every visit, so the link always serves the latest chart. Viewers must be
 able to open the Drive folder and will be asked to authorize Drive access on their first visit.
 
-Keep the file private when the chart contains Jira data. Public HTML-viewer services require a
-public file URL.
+Keep the file private when the chart contains Jira data. A chart made with `--history` also holds
+data from the earlier plans: the planned dates, status, hours and assignee of each story, and the
+titles of the stories that are no longer in the plan. Sharing the file shares those too. Public
+HTML-viewer services require a public file URL.

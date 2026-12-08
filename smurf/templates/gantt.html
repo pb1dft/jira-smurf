@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gantt Chart — @@today@@</title>
+@@library_css@@
+<style>
+  /* The page has the font, sizes and colors of the chart, from the variables of its style sheet */
+  :root { --small-font-size: calc(var(--dhx-gantt-font-size) - 2px); }
+  body { font-family: var(--dhx-gantt-font-family); font-size: var(--dhx-gantt-font-size);
+    color: var(--dhx-gantt-container-color); margin: 20px; }
+  h2, h3 { font-weight: var(--dhx-gantt-heading-font-weight); }
+  h3 { font-size: var(--dhx-gantt-heading-font-size); }
+  button, input, select { font-family: inherit; }
+  /* Keep bar colours and row backgrounds when printing / saving as PDF */
+  @media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { background: #fff; }
+  }
+  /* While printing, and while the page size for printing is measured: the controls do nothing on
+     paper. The name buttons stay, to show which members are selected. */
+  .printing #toolbar, .printing #refresh-error, .printing #refresh-overlay, .printing #mouse-ruler,
+  .printing .tree-buttons { display: none !important; }
+  #gantt_here { width: 100%; height: calc(100vh - 150px); }
+  .gantt_task_line.task-done { opacity: 0.45; filter: grayscale(60%); }
+  .gantt_task_line.task-done .gantt_task_content { text-decoration: line-through; }
+  .gantt_row.task-done-row { color: #999; }
+  .gantt_task_line .gantt_task_progress { background: rgba(0, 0, 0, 0.3); }
+  #mouse-ruler { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.25); pointer-events: none; z-index: 999; display: none; }
+  .weekend { background: #f0f0f0; }
+  .today-marker .gantt_marker_content { background: #e33; color: #fff; font-size: 11px; padding: 2px 6px; }
+  .today-marker { background: #e33; }
+  #toolbar { margin-bottom: 12px; display: flex; align-items: center; gap: 16px; }
+  #toolbar .zoom-buttons { display: flex; gap: 4px; }
+  #toolbar button {
+    padding: 5px 14px; border: 1px solid #ccc; border-radius: 4px;
+    background: #fff; cursor: pointer; font-size: 13px;
+  }
+  #toolbar button:hover { background: #e8e8e8; }
+  #toolbar button.active { background: #4e79a7; color: #fff; border-color: #4e79a7; }
+  #toolbar button:disabled { cursor: wait; color: #888; background: #f4f4f4; }
+  /* A failed refresh: one line under the refresh button, cut off with … ; its tooltip has the whole message */
+  #refresh-error { display: flex; align-items: center; gap: 6px; margin: -6px 0 10px; font-size: 12px; color: #c33; }
+  #refresh-error[hidden] { display: none; }
+  #refresh-error-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #refresh-error-close {
+    flex: none; padding: 0 4px; border: none; background: none; color: #c33;
+    font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  #refresh-error-close:hover { color: #900; }
+  /* Covers the page while a refresh from Jira runs; the page reloads when it is done */
+  #refresh-overlay {
+    position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: rgba(255, 255, 255, 0.7); color: #333; font-size: 14px; cursor: wait;
+  }
+  #refresh-overlay[hidden] { display: none; }
+  #refresh-overlay .spinner {
+    width: 44px; height: 44px; border: 4px solid #d5dfeb; border-top-color: #4e79a7;
+    border-radius: 50%; animation: refresh-spin 0.8s linear infinite;
+  }
+  @keyframes refresh-spin { to { transform: rotate(360deg); } }
+  /* Marks a member the planner picked; the soft blue of the toolbar, quiet next to the grey label */
+  .auto-badge {
+    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #c9d7e8; border-radius: 7px;
+    background: #eaf0f7; color: #3d6491; font-size: 9px; font-weight: 600; line-height: 12px;
+    letter-spacing: 0.3px; text-transform: uppercase; vertical-align: 1px; cursor: help;
+  }
+  /* Days since a story was created; neutral grey so it reads as information, not as a warning */
+  .age-badge {
+    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #d6d6d6; border-radius: 7px;
+    background: #f2f2f2; color: #555; font-size: 9px; font-weight: 600; line-height: 12px;
+    vertical-align: 1px; cursor: help;
+  }
+  /* Days since a story started in the implementation status */
+  .impl-badge {
+    display: inline-block; margin-left: 3px; padding: 0 5px; border: 1px solid #b9dcc4; border-radius: 7px;
+    background: #ebf6ee; color: #2f6b42; font-size: 9px; font-weight: 600; line-height: 12px;
+    vertical-align: 1px; cursor: help;
+  }
+  /* Longer in implementation than the estimate */
+  .impl-badge.impl-over { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
+  /* A [[badges]] pill on an epic row, in a light and a dark shade of the color of the badge */
+  .field-badge {
+    display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--badge-color) 55%, #fff);
+    background: color-mix(in srgb, var(--badge-color) 15%, #fff);
+    color: color-mix(in srgb, var(--badge-color) 65%, #000);
+    font-size: 9px; font-weight: 600; line-height: 12px; letter-spacing: 0.3px;
+    text-transform: uppercase; vertical-align: 1px; cursor: help;
+  }
+  /* Story points in the Points column; the green of the impl badge */
+  .points-badge {
+    display: inline-block; min-width: 14px; padding: 0 6px; border: 1px solid #b9dcc4; border-radius: 8px;
+    background: #ebf6ee; color: #2f6b42; font-size: 11px; font-weight: 600; line-height: 16px;
+    text-align: center; vertical-align: middle;
+  }
+  .points-badge.points-over { border-color: #f0c08a; background: #fdf1e3; color: #9a5a12; }
+  .gantt_row.task-done-row .points-badge { opacity: 0.6; }
+  /* Epic rows stand out from their stories */
+  #gantt_here .gantt_row.epic-row, #gantt_here .gantt_task_row.epic-row { background: #eef2f7; }
+  .gantt_row.epic-row { font-weight: 600; }
+  /* A darker shade of the blue-grey epic row background */
+  .gantt_row.epic-row .points-badge { border-color: #52677f; background: #52677f; color: #fff; }
+  /* A space row is a section heading above its epics, one shade darker than an epic row */
+  #gantt_here .gantt_row.space-row, #gantt_here .gantt_task_row.space-row { background: #dde4ec; }
+  .gantt_row.space-row { font-weight: 700; color: #34495e; }
+  .gantt_row.space-row .gantt_cell:first-child span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+  .gantt_row.space-row .points-badge { border-color: #34495e; background: #34495e; color: #fff; }
+  img.type-icon.space-avatar { border-radius: 3px; }
+  /* In the timeline a space is a thin line under the bars of its epics, not a bar of its own */
+  .gantt_task_line.space-bar { background: transparent; border: none; box-shadow: none; }
+  .gantt_task_line.space-bar .gantt_task_progress_wrapper,
+  .gantt_task_line.space-bar .gantt_task_content { display: none; }
+  .gantt_task_line.space-bar::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
+    border-radius: 2px; background: @@SPACE_COLOR@@;
+  }
+  #show-done-wrap, #show-critical-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  #today-button { margin-left: auto; }
+  #search-wrap { position: relative; }
+  #search-input {
+    padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px;
+    font-size: 13px; min-width: 220px;
+  }
+  #search-input:focus { outline: none; border-color: #4e79a7; }
+  /* While the search box has text, it and the rows it found have a frame in the search color */
+  #search-input.searching { border-color: @@search@@; box-shadow: 0 0 0 1px @@search@@; }
+  /* Under the search box, so a longer count does not move the box */
+  #search-count { position: absolute; top: 100%; right: 0; margin-top: 2px; font-size: 12px; color: #666; white-space: nowrap; }
+  #member-filter { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+  #member-filter .filter-label { color: #666; margin-right: 4px; }
+  .member-badge {
+    padding: 3px 10px; border: 1px solid #ccc; border-radius: 12px;
+    background: #fff; cursor: pointer; font-size: 12px;
+  }
+  .member-badge:hover { background: #e8e8e8; }
+  .member-badge.active { background: #4e79a7; color: #fff; border-color: #4e79a7; }
+  .member-badge .count { margin-left: 4px; opacity: 0.7; }
+  #member-clear { border: none; background: none; color: #4e79a7; cursor: pointer; font-size: 12px; text-decoration: underline; }
+  .gantt_task_line.search-dim { opacity: 0.2; }
+  .gantt_row.search-dim-row { opacity: 0.45; }
+  .gantt_task_line.critical { outline: 3px solid @@critical_color@@; outline-offset: 1px; }
+  .gantt_task_line.critical-dim { opacity: 0.3; }
+  .gantt_task_line.critical-dim.search-dim { opacity: 0.15; }
+  .gantt_row.critical-dim-row { opacity: 0.3; }
+  .gantt_row.critical-dim-row.search-dim-row { opacity: 0.15; }
+  /* One frame around a found row: the grid half has no right edge, the timeline half no left edge */
+  #gantt_here .gantt_row.search-match-row::after, #gantt_here .gantt_task_row.search-match-row::after {
+    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border: 2px solid @@search@@;
+  }
+  #gantt_here .gantt_row.search-match-row::after { border-right: none; }
+  #gantt_here .gantt_task_row.search-match-row::after { border-left: none; }
+  #gantt_here .gantt_row.change-new-row, #gantt_here .gantt_task_row.change-new-row { background: #fff3bf; }
+  /* The row under the mouse darkens in the grid and in the timeline. The row colors above have the
+     #gantt_here prefix, so they win over the grey hover of dhtmlx, and this layer darkens them. */
+  #gantt_here { --dhx-gantt-base-colors-hover-color: var(--dhx-gantt-task-row-background); }
+  /* The date row of the header has a line of marks under the date: holidays and days off. dhtmlx gives
+     the rows of the header the same height, so the date row, the last one, takes what the row above leaves. */
+  #gantt_here .gantt_task_scale { display: flex; flex-direction: column; }
+  #gantt_here .gantt_task_scale .gantt_scale_line { height: auto !important; flex: 1 1 auto; }
+  #gantt_here .gantt_task_scale .gantt_scale_line:not(:last-child) { flex: 0 0 24px; line-height: 24px !important; }
+  #gantt_here .gantt_task_scale .gantt_scale_line:last-child { line-height: normal !important; }
+  #gantt_here .gantt_scale_line:last-child .gantt_scale_cell { height: 100%; }
+  #gantt_here .gantt_scale_line:last-child .gantt_scale_cell > span { display: block; height: 100%; }
+  .marked-cell { position: relative; height: 100%; }
+  .marked-label { line-height: 16px; padding-top: 2px; }
+  .marked-marks { display: flex; justify-content: center; align-items: center; height: 16px; }
+  .holiday-flag { color: #c62828; }
+  .holiday-count { font-size: 10px; color: #c62828; font-weight: 600; margin: 0 3px 0 1px; }
+  .holiday-text { font-size: 9px; font-weight: 700; letter-spacing: 0.3px; line-height: 13px; }
+  .off-avatar { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+    border-radius: 50%; border: 1px solid #fff; box-sizing: border-box; color: #fff; font-size: 8px;
+    font-weight: 700; letter-spacing: -0.2px; text-transform: none; line-height: 1; }
+  .off-avatar + .off-avatar, .holiday-flag + .off-avatar { margin-left: -4px; }
+  .holiday-flag + .off-avatar { margin-left: 2px; }
+  .off-avatar.off-more { background: #888; }
+  /* A long absence: a bar across its days, one lane for each absence at the same time */
+  .off-bar { position: absolute; left: -1px; right: -1px; height: 9px; color: #fff; font-size: 7px; font-weight: 700;
+    line-height: 9px; padding-left: 4px; text-align: left; text-transform: none; overflow: hidden; }
+  .off-bar.bar-first { left: 2px; border-radius: 5px 0 0 5px; }
+  .off-bar.bar-last { right: 2px; border-radius: 0 5px 5px 0; }
+  .off-bar.bar-first.bar-last { border-radius: 5px; }
+  /* The info popup has the look of the dhtmlx tooltip (class gantt_tooltip); the page places it */
+  #task-popup { position: fixed; z-index: 10001; pointer-events: none; }
+  #task-popup:not(.shown) { display: none; }
+  #gantt_here .gantt_row.row-hover, #gantt_here .gantt_task_row.row-hover {
+    background-image: linear-gradient(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.07)) !important;
+  }
+  .gantt_row.change-removed-row { color: #999; text-decoration: line-through; }
+  .gantt_task_line.change-removed { opacity: 0.5; }
+  .gantt_task_line.roadmap-epic { opacity: 0.75;
+    background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.45) 0 6px, transparent 6px 12px); }
+  .gantt_task_line.no-bar { display: none; }
+@@behind_css@@
+@@past_due_css@@
+  .delta-up { color: #c62828; font-weight: 600; }
+  .delta-down { color: #2e7d32; font-weight: 600; }
+  /* The sections that open and close: the workload, the budget and the trend */
+  #workload, #budget, #trend { margin-top: 12px; border: 1px solid var(--dhx-gantt-base-colors-border); border-radius: 6px; background: #fff; }
+  #workload summary, #budget summary, #trend summary { display: flex; align-items: center; gap: 4px; padding: 6px 12px; cursor: pointer;
+    background: #f8f8f8; border-radius: 6px; }
+  #workload summary h3, #budget summary h3, #trend summary h3 { display: inline; margin: 0; }
+  #workload summary::-webkit-details-marker, #budget summary::-webkit-details-marker, #trend summary::-webkit-details-marker { display: none; }
+  /* The flex layout hides the marker of the summary, so it gets its own arrow */
+  #workload summary::before, #budget summary::before, #trend summary::before { content: "\25B8"; width: 14px; color: var(--dhx-gantt-scale-color); }
+  #workload[open] summary::before, #budget[open] summary::before, #trend[open] summary::before { content: "\25BE"; }
+  #workload[open] summary, #budget[open] summary, #trend[open] summary { border-radius: 6px 6px 0 0; }
+  /* The workload section: a row per team member on the timeline of the chart, under it */
+  #workload-body { display: flex; border-top: 1px solid var(--dhx-gantt-base-colors-border); }
+  #workload-names { flex: none; box-sizing: border-box; border-right: 1px solid var(--dhx-gantt-base-colors-border); }
+  .workload-name { height: 32px; line-height: 32px; padding-left: 12px; white-space: nowrap; overflow: hidden;
+    border-bottom: var(--dhx-gantt-task-row-border); box-sizing: border-box; }
+  .workload-name[hidden] { display: none; }
+  #workload-timeline { flex: none; overflow: hidden; position: relative; }
+  #workload-canvas { position: relative; }
+  .workload-today { position: absolute; top: 0; bottom: 0; width: 1px; background: #d62728; z-index: 3; }
+  .workload-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .workload-free-label { color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); margin-left: 6px; }
+  .workload-legend { font-size: var(--small-font-size); margin-left: 10px; }
+  #workload:not([open]) .workload-legend { display: none; }
+  /* The dates in view, which the available hours of the rows count */
+  #workload-range { margin-left: auto; color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); }
+  #workload:not([open]) #workload-range { display: none; }  /* the legend shows only while the section is open */
+  .workload-legend .workload-swatch { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; vertical-align: middle;
+    border-radius: 2px; }
+  /* The rows have the lines of the rows of the chart, and the bars the shape of its bars */
+  .workload-row { position: absolute; left: 0; right: 0; box-sizing: border-box; border-bottom: var(--dhx-gantt-task-row-border);
+    z-index: 1; }
+  .workload-piece { position: absolute; z-index: 2; box-sizing: border-box; border: var(--dhx-gantt-task-border);
+    border-radius: var(--dhx-gantt-task-border-radius); }
+  #workload-canvas .workload-off { position: absolute; z-index: 0; }
+  .workload-work { background: @@work_color@@; }
+  .workload-off { background: @@off_color@@; }
+  .workload-free { background: @@available_color@@; }
+  .workload-piece, .workload-off, .workload-swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .due-marker { position: absolute; width: 10px; height: 10px; background: #d62728; border: 1px solid #fff;
+    transform: rotate(45deg); z-index: 2; }
+  /* The dates of a story, epic or space in the compared plan: a thin striped line under its bar */
+  .baseline-bar { position: absolute; height: 4px; background-color: #888; border-radius: 2px; pointer-events: none;
+    background-image: repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 2px, transparent 2px 5px); }
+  #compare-plan-wrap { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  #compare-plan-wrap[hidden] { display: none; }
+  #compare-plan { padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; background: #fff; }
+  #compare-plan.comparing { border-color: #4e79a7; box-shadow: 0 0 0 1px #4e79a7; }
+  #changes-summary[hidden] { display: none; }
+  #changes-summary { margin-top: 20px; padding: 10px 16px; background: #f8f8f8; border-radius: 6px; }
+  .trend-body { padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }
+  #changes-summary h3 { margin: 4px 0 8px; }
+  #changes-summary ul { margin: 6px 0; }
+  #changes-summary details { margin: 2px 0 6px; }
+  #trend-svg { width: 100%; max-width: 900px; height: auto; display: block; background: #fff; }
+  #trend-svg .grid { stroke: #e6e6e6; stroke-width: 1; }
+  #trend-svg .axis { font-size: var(--small-font-size); fill: var(--dhx-gantt-scale-color); }
+  #trend-svg .diagonal { stroke: #bbb; stroke-width: 1; stroke-dasharray: 4 4; }
+  #trend-svg polyline { fill: none; stroke-width: 2; }
+  #trend-svg .whole-plan polyline { stroke-width: 3; }
+  #trend-svg circle { stroke: #fff; stroke-width: 2; }
+  #trend-svg .trend-series { transition: opacity 0.15s; }
+  #trend-svg.highlighting .trend-series { opacity: 0.15; }
+  #trend-svg.highlighting .trend-series.active { opacity: 1; }
+  #trend-legend { margin: 8px 0; font-size: var(--small-font-size); }
+  .trend-legend-item { display: inline-flex; align-items: center; margin-right: 16px; cursor: default; }
+  .trend-legend-item .swatch { display: inline-block; width: 14px; height: 3px; margin-right: 6px; }
+  .trend-help { font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 0; }
+  /* The table has the header and the row lines of the grid of the chart */
+  #trend table { border-collapse: collapse; margin-top: 6px; background: #fff; }
+  #trend th, #trend td { height: 32px; padding: 0 10px; border-bottom: var(--dhx-gantt-task-row-border); text-align: left; }
+  #trend tr:first-child th { background: var(--dhx-gantt-grid-scale-background); color: var(--dhx-gantt-grid-scale-color);
+    font-weight: var(--dhx-gantt-regular-font-weight); border-bottom: var(--dhx-gantt-scale-border-horizontal); }
+  /* The colors of the space rows of the chart */
+  #trend tr.space-row th {
+    background: #dde4ec; color: #34495e; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+  }
+  #trend tr.whole-plan-row td { font-weight: 700; }
+  #budget[hidden] { display: none; }
+  #budget .budget-grid { padding: 10px 12px; border-top: 1px solid var(--dhx-gantt-base-colors-border); }
+  .budget-legend { margin-left: 10px; font-size: var(--small-font-size); }
+  .budget-legend-item { display: inline-flex; align-items: center; margin-right: 16px; }
+  .budget-legend .swatch { display: inline-block; position: relative; width: 18px; height: 0; margin-right: 6px; border-top: 3px solid; }
+  .budget-legend .swatch.circle::after, .budget-legend .swatch.square::after { content: ""; position: absolute; left: 6px; top: -4.5px; width: 6px; height: 6px; background: inherit; }
+  .budget-legend .swatch.circle::after { border-radius: 50%; }
+  .budget-legend .swatch.baseline { border-top: 2px dashed #52514e; }
+  .budget-legend .swatch.spent, .budget-legend .swatch.spent::after { border-color: #2a78d6; background: #2a78d6; }
+  .budget-legend .swatch.eac, .budget-legend .swatch.eac::after { border-color: #eb6834; background: #eb6834; }
+  .budget-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }
+  .budget-card { padding: 8px 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+  .budget-card[hidden] { display: none; }
+  .budget-title { font-weight: 700; }
+  .budget-key { font-weight: 400; color: var(--dhx-gantt-scale-color); font-size: var(--small-font-size); }
+  .budget-summary { font-size: var(--small-font-size); color: var(--dhx-gantt-scale-color); margin: 2px 0 4px; }
+  .budget-svg { width: 100%; height: auto; display: block; }
+  .budget-svg .grid { stroke: #e6e6e6; stroke-width: 1; }
+  .budget-svg .axis { font-size: 10px; fill: #666; }
+  .budget-svg polyline { fill: none; stroke-width: 2; }
+  .budget-svg .budget-baseline { stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .budget-svg .budget-now { stroke: #999; stroke-width: 1; stroke-dasharray: 1 3; }
+  .budget-svg .budget-spent { stroke: #2a78d6; }
+  .budget-svg .budget-spent-dot { fill: #2a78d6; }
+  .budget-svg .budget-eac { stroke: #eb6834; }
+  .budget-svg .budget-eac-dot { fill: #eb6834; }
+  .budget-svg .budget-hover { fill: transparent; }
+  .budget-svg .budget-hover:hover { fill: rgba(0, 0, 0, 0.05); }
+  .type-icon { margin-right: 5px; }
+  img.type-icon { width: 16px; height: 16px; vertical-align: -3px; }
+  .tree-buttons { margin-left: 12px; }
+  .tree-buttons button {
+    padding: 1px 8px; margin-right: 4px; border: 1px solid #ccc; border-radius: 4px;
+    background: #fff; cursor: pointer; font-size: 11px;
+  }
+  .tree-buttons button:hover { background: #e8e8e8; }
+@@status_css@@
+</style>
+</head>
+<body>
+<h2>Gantt Chart — @@today@@</h2>
+<div id="toolbar">
+  <button id="refresh-button" hidden onclick="refreshChart()" title="Fetch the stories from Jira again and redraw the chart">Refresh from Jira</button>
+  <div class="zoom-buttons">
+    <button onclick="chooseZoom('day')">Day</button>
+    <button onclick="chooseZoom('week')">Week</button>
+    <button onclick="chooseZoom('month')">Month</button>
+    <button onclick="chooseZoom('quarter')">Quarter</button>
+    <button onclick="chooseZoom('half year')">Half year</button>
+    <button onclick="chooseZoom('year')">Year</button>
+    <button onclick="chooseZoom(null)">Fit All</button>
+  </div>
+  <label id="show-done-wrap"><input type="checkbox" id="show-done" onchange="applyFilters()"> Show done stories</label>
+  <label id="show-critical-wrap" title="Highlight the stories that set the end of the plan"><input type="checkbox" id="show-critical" onchange="toggleCritical()"> Critical path</label>
+  <label id="compare-plan-wrap" hidden title="Show the changes since an earlier plan, and its dates as a striped line under the bars">
+    Compare with plan
+    <select id="compare-plan" onchange="onComparePlanChange()"><option value="">none</option></select>
+  </label>
+  <button id="today-button" onclick="scrollToToday()" title="Scroll the timeline to the moment the chart was made">Today</button>
+  <button id="pdf-button" onclick="exportPdf()" title="Save the whole chart in the current view, with the charts below it, as a PDF">Export PDF</button>
+  <div id="search-wrap">
+    <input id="search-input" type="search" placeholder="Search stories, for example PROJ-123" oninput="onSearchTyping()" onkeydown="if(event.key==='Escape'){this.value='';clearTimeout(searchTimer);onSearchInput();}">
+    <span id="search-count"></span>
+  </div>
+</div>
+<div id="refresh-error" hidden role="alert">
+  <span id="refresh-error-text"></span>
+  <button id="refresh-error-close" title="Close" aria-label="Close"
+    onclick="document.getElementById('refresh-error').hidden = true">&times;</button>
+</div>
+<div id="member-filter"></div>
+<div id="refresh-overlay" hidden role="status" aria-live="polite">
+  <div class="spinner"></div>
+  <div>Fetching the stories from Jira…</div>
+</div>
+<script>
+// The refresh button works only on the page of "jira_smurf.py serve", which runs on this computer
+if (location.protocol.startsWith("http") && ["localhost", "127.0.0.1"].includes(location.hostname)) {
+  document.getElementById("refresh-button").hidden = false;
+}
+// The error of a failed refresh. For an HTML page, the message is its title and the detail its text.
+function refreshError(response, text) {
+  const isHtml = (response.headers.get("Content-Type") || "").includes("html") || /^\s*</.test(text);
+  if (!isHtml) return new Error(text || response.statusText);
+  const page = new DOMParser().parseFromString(text, "text/html");
+  let body = "";
+  if (page.body) {
+    page.body.querySelectorAll("script, style").forEach(element => element.remove());
+    // A space after each element keeps the words of two blocks, such as a heading and a paragraph, apart
+    page.body.querySelectorAll("*").forEach(element => element.after(" "));
+    body = page.body.textContent.replace(/\s+/g, " ").trim();
+  }
+  const title = page.title.trim();
+  const error = new Error(title || body || response.status + " " + response.statusText);
+  error.detail = title ? body : "";
+  return error;
+}
+function refreshChart() {
+  const button = document.getElementById("refresh-button");
+  const errorLine = document.getElementById("refresh-error");
+  const errorText = document.getElementById("refresh-error-text");
+  const overlay = document.getElementById("refresh-overlay");
+  button.disabled = true;
+  button.textContent = "Refreshing…";
+  errorLine.hidden = true;
+  overlay.hidden = false;
+  fetch("refresh", {method: "POST", headers: {"X-Jira-Smurf": "refresh"}})
+    .then(response => response.text().then(text => {
+      if (!response.ok) throw refreshError(response, text);
+      location.reload();
+    }))
+    .catch(error => {
+      overlay.hidden = true;
+      button.disabled = false;
+      button.textContent = "Refresh from Jira";
+      const message = "Refresh failed: " + error.message.replace(/\s+/g, " ").trim();
+      errorText.textContent = message;
+      errorText.title = error.detail ? message + "\n\n" + error.detail : message;
+      errorLine.hidden = false;
+    });
+}
+</script>
+<div id="gantt_here"></div>
+@@workload_section@@
+<div id="changes-summary" hidden></div>
+@@below_chart@@
+@@library_js@@
+<script>
+var DATA = @@data@@;
+@@gantt_js@@
+</script>
+</body>
+</html>

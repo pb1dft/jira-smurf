@@ -2,6 +2,118 @@
 
 The tool has no version numbers yet. This file lists what changed each week, newest first.
 
+## Week of 2026-12-07
+
+### Added
+
+- Jira Data Center and Jira Server (on-premise) are supported, with a personal access token or a
+  username and password. The tool detects whether `JIRA_URL` is Jira Cloud or Data Center, or you
+  set `JIRA_DEPLOYMENT` in `.env`. See
+  [Jira Data Center](documentation/getting-started.md#jira-data-center).
+- With `epics_from_jira = true`, the chart takes every open epic of the project from Jira on each run,
+  so new epics appear without a change to `gantt.toml`.
+- The `components` setting limits the plan to the stories of some Jira components, such as
+  `components = ["Checkout", "Warehouse"]`. The `gantt` and `serve` commands
+  take `--component NAME`, which can be repeated, and `--all` to choose other components for one run.
+- A test checks that the committed demo files are up to date, and the tests cannot reach the network.
+- Browser tests open the demo chart and check its controls, and that text from Jira cannot run as
+  script. They run when Playwright is installed.
+- GitHub Actions runs the tests, with the browser tests, on Python 3.9 and 3.12 on every push and pull
+  request. The tests need no Jira and no secrets.
+- A **Critical path** checkbox on the Gantt chart outlines the stories that set the end of the plan
+  and fades the others, and the epics and spaces without such a story. Their tooltip says why each starts when it does. The outline color is
+  `critical_path_color` in `[visuals]`.
+- An **Export PDF** button on the Gantt chart saves the whole chart in the current view as one PDF
+  page, with the budget charts and the other sections below it. It uses the print dialog of the
+  browser, so it needs no extra software.
+- A **Workload per developer** section under the Gantt chart shows a bar per team member along the
+  timeline: their planned work, interrupted by time off and by available time, so you can see who is
+  underbooked and when. In day and week view, weekends and days off are grey, as in the chart, and
+  the bars stop for them. In month and quarter view, only an absence of `days_off_bar_from` working
+  days or more is grey. Swiping left or right over the bars scrolls the timeline. Click its title to open or close it. `show_workload = false` in `[visuals]` leaves
+  it out, and `workload_work_color`, `workload_off_color` and `workload_available_color` set its
+  colors.
+- The **Budget per epic** section opens and closes in the same way: click its title. It is open at
+  first.
+- The **Planned end date per run** section also opens and closes as one, with its chart and its
+  table. It is closed at first. The table no longer has its own **Show as table** title.
+- When using `--history`, a done story of an earlier plan stays in the chart, even when it was never 
+  part of the configuration. If it was once on the Gantt, we will keep track of it.
+  With `components` or `--component`, only the done stories of those components stay.
+- `default_hours` can be a single number or a table, so that each issue type can have it's own default
+  estimate. `default_hours.default` sets the hours of the other types, or else 40.
+- The available hours next to each name in the **Workload per developer** section count the dates in
+  view, which its header shows, so they follow the zoom level and the scrolling of the timeline.
+- **Half year** and **Year** zoom buttons on the Gantt chart: Half year shows the months under H1 and H2,
+  Year shows the quarters. They fill the view with the next 6 or 12 months from now, and the available
+  hours in the workload section are then those of these months. **Fit All** also uses them for a long plan.
+- `max_hours_per_year`, such as `max_hours_per_year = 1646`, is the budget of hours a team member works
+  in a year. The available hours in the **Workload per developer** section are then that budget for the
+  months in view from now on while the member is in the team, 1646 for 12 months and 823 for 6, without
+  the planned work.
+  The plan does not change. A member can have their own budget. See
+  [Team availability](documentation/configuration.md#team-availability).
+- A setting such as `holidays` below a `[section]` line in `gantt.toml` stops the run with an error
+  that names it. Before, TOML read it as part of that section, and the setting was lost without a
+  warning.
+
+### Changed
+
+- The code is in the `smurf` package, in modules from the Jira connection up to the command line;
+  `jira_smurf.py` is the command. The chart page is `smurf/templates/gantt.html` with its script in
+  `gantt.js`. The commands and their options are the same.
+- `pip install .` installs the commands `jira-smurf` and `jira-smurf-import-hours`. The dependencies
+  are in `pyproject.toml`; `pip install -r requirements.txt` still works.
+- Only the commands read `.env`: from the folder you run them in, and then from the folder of the
+  tool. Importing the code, as the tests and the demo do, never reads it.
+- The sections above and below the Gantt chart use the font, text sizes, colors and lines of the
+  chart. The table under the trend chart has the header and the row lines of the grid of the chart.
+- The chart has the DHTMLX Gantt library inside it, so it is one file that opens offline and loads
+  nothing from another site. The tool downloads the library once from the DHTMLX CDN, checks its
+  SHA-256 against version 9.0.15, and keeps it in `~/.cache/jira-smurf`. A file with another hash is
+  refused and the run stops. See [The chart library](documentation/gantt-chart.md#the-chart-library).
+- Issue type icons are downloaded over https only, without following redirects, and up to 256 kB. The
+  Jira login goes only to the host and port of `JIRA_URL`, no longer to every `atlassian.net` site.
+  The icon of a story that left the plan comes from Jira, not from the address in an old snapshot.
+
+### Fixed
+
+- Text from Jira, such as a story title, an epic name or a person's name, can no longer run as script
+  in the chart. A title with `</script>` in it could do that, and so could HTML in the names or a
+  status name in the tooltip of the **impl** badge.
+- `serve` only answers requests for `localhost` and `127.0.0.1`, so another web site cannot read the
+  chart or start a refresh by pointing its name at your computer.
+- Issue type icons are only downloaded with your Jira login from Jira itself, not from other sites. On
+  Jira Cloud, that includes the `atlassian.net` and `jira.com` sites of Atlassian, where icons are. On
+  Data Center, that includes Jira's own base URL on the same host, over https or the scheme of
+  `JIRA_URL`.
+- In the CSV export, a text value that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets
+  a `'` before it, so a spreadsheet does not run it as a formula.
+- `import_hours.py` only looks for Qics worklogs in the projects of the budget epics.
+- **Compare with plan** counts the stories that should be done by now on the day of the chart, not on
+  the day it is opened, so a chart says the same every day.
+- The team member filter also hides stories of others under **No longer in the plan**, and the Hours
+  column of an epic counts only the stories shown, as the Points column does. The counts on the member
+  badges and in the search only include stories no longer in the plan while the chart shows them.
+  Hours are rounded half up the same way on the page and in the generated chart, so 7.25 hours shows
+  as 7.3h before and after a filter.
+- The HTML export names its encoding, so a web server that sends none no longer garbles accents.
+- Issue type icons are only put in the chart with a plain image type, so a web server that gives
+  an icon cannot add script to the chart through its content type.
+- Issue keys in `gantt.toml` and `hours.toml`, and `JIRA_PROJECT`, must look like keys, such as
+  `SHOP-12` and `SHOP`, so a shared configuration file cannot send your token to other parts of Jira.
+- `depends_on = "SHOP-1"`, one key as text, works like `depends_on = ["SHOP-1"]`. Keys in
+  `gantt.toml` may be lowercase, such as `shop-12`.
+- `serve` does not let other web sites show the chart in a frame.
+- A warning says when `JIRA_URL` does not use https. `import_hours.py` checks the Jira settings
+  in `.env` before it starts, as the other commands do.
+- When a refresh in `serve` waits for one that is already running, it shows that refresh's error if
+  it failed. A refresh also says so when the chart cannot be stored in the `--history` folder, and a
+  port in use stops `serve` at once, before it fetches from Jira.
+- The tests and the demo do not read `.env`, so your own settings cannot change their result.
+- When comparing to an earlier baseline, Done stories that were part of that plan but no longer part 
+  of the config were not shown. Jira smurf now shows all Done stories that were part of earlier runs.
+
 ## Week of 2026-11-30
 
 ### Changed
