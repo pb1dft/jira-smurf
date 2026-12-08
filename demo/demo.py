@@ -6,23 +6,18 @@ velocity.txt.
 """
 
 import contextlib
+import glob
+import inspect
 import os
-import shutil
 import sys
 from datetime import date, datetime, time
 from urllib.parse import quote
 
-os.environ.update({
-    "JIRA_URL": "https://example.atlassian.net",
-    "JIRA_EMAIL": "demo@example.com",
-    "JIRA_API_TOKEN": "demo",
-    "JIRA_PROJECT": "SHOP",
-    "JIRA_STORY_POINTS_FIELD": "customfield_10016",
-    "JIRA_SPRINT_FIELD": "customfield_10020",
-    # The demo blanks these settings, so a local .env cannot change its files
-    "JIRA_EXCLUDE_STATUSES": "",
-    "JIRA_HIGHLIGHT_RULES": "",
-})
+import requests
+
+# The exports warn about these old settings; a developer's own shell must not change the demo files
+for name in ("JIRA_EXCLUDE_STATUSES", "JIRA_HIGHLIGHT_RULES"):
+    os.environ.pop(name, None)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import jira_smurf as js  # noqa: E402
@@ -205,7 +200,7 @@ def issue(key):
     return {"key": key, "fields": fields}
 
 
-def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=None):
+def fetch_stories_for_epic(epic_key, start_date_field=None, issue_types=None, components=()):
     return [issue(key) for key, s in STORIES.items() if s[0] == epic_key and exists(key)]
 
 
@@ -227,8 +222,8 @@ def fetch_finished_stories(start, end, issue_types=("Story",)):
     return result
 
 
-def fetch_stories_by_keys(keys, warn_missing=True, start_date_field=None):
-    return {key: issue(key) for key in keys if key in STORIES and exists(key)}
+def fetch_stories_by_keys(story_keys, warn_missing=True, start_date_field=None):
+    return {key: issue(key) for key in story_keys if key in STORIES and exists(key)}
 
 
 def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
@@ -236,11 +231,11 @@ def fetch_epics(epic_keys, start_date_field=None, badges=(), field_names=None):
     for key in epic_keys:
         epic = EPICS[key]
         fields = {"customfield_10410": {"value": "Yes" if epic.get("paid") else "No"}}
-        result[key] = {"key": key, "name": epic["name"], "start": epic.get("start", ""),
-                       "space": "Webshop" if key in ("SHOP-1", "SHOP-2", "SHOP-5", "SHOP-6") else "Billing",
-                       "space_avatar": "", "due": epic["due"], "status": STATUS[key],
-                       "original_estimate": ESTIMATE.get(key),
-                       "badges": js.epic_badges(fields, badges, field_names or {})}
+        result[key] = js.epic_record(
+            key, epic["name"], start=epic.get("start", ""),
+            space="Webshop" if key in ("SHOP-1", "SHOP-2", "SHOP-5", "SHOP-6") else "Billing",
+            due=epic["due"], status=STATUS[key], original_estimate=ESTIMATE.get(key),
+            badges=js.epic_badges(fields, badges, field_names or {}))
     return result
 
 
@@ -248,52 +243,79 @@ def no_jira(*args, **kwargs):
     raise RuntimeError("the demo does not call Jira")
 
 
-js.jira_get = no_jira
-js.jira_post = no_jira
-js.fetch_stories = fetch_stories
-js.fetch_finished_stories = fetch_finished_stories
-js.fetch_stories_for_epic = fetch_stories_for_epic
-js.fetch_stories_by_keys = fetch_stories_by_keys
-js.fetch_sprint_stories = lambda include_open, include_future, start_date_field=None, issue_types=None: []
-js.fetch_status_changes = status_changes
-js.fetch_all_status_changes = lambda issues: {i["key"]: status_changes(i["key"]) for i in issues}
-js.fetch_backlog_order = lambda keys: {key: i for i, key in enumerate(sorted(keys))}
-js.fetch_jira_fields = lambda: [{"id": "customfield_10410", "name": "Paid Feature"}]
-js.fetch_epics = fetch_epics
-js.fetch_epic_worklog_hours = lambda epic_keys: {
-    key: {D(day): float(hours) for day, hours in WORKLOG_HOURS.get(key, {}).items()} for key in epic_keys}
-js.fetch_icon_images = lambda urls: {ICON_URL[name]: uri for name, uri in ICONS.items()}
+def stub(name, fn):
+    """Put fn in place of the function of jira_smurf with that name, which must take the same parameters."""
+    real = list(inspect.signature(getattr(js, name)).parameters)
+    fake = list(inspect.signature(fn).parameters)
+    assert real == fake, f"the demo's {name} takes {fake}, but jira_smurf.{name} takes {real}"
+    setattr(js.defined_in(name), name, fn)
 
 
-class FakeDate(date):
-    @classmethod
-    def today(cls):
-        return AS_OF
+# Made-up settings, never those in .env or the environment, for a site whose facts are known. No call
+# reaches Jira or the internet: every way out raises an error.
+SITE = "https://example.atlassian.net"
+js.use_client(js.JiraClient(
+    js.Settings(url=SITE, email="demo@example.com", api_token="demo", project="SHOP", deployment="cloud",
+                story_points_field="customfield_10016", sprint_field="customfield_10020"),
+    cloud=True, api_url=SITE, epic_link_field=js.CLOUD_EPIC_LINK_FIELD))
+for name in ("jira_request", "jira_get", "jira_post"):
+    setattr(js.defined_in(name), name, no_jira)
+requests.get = no_jira
+requests.request = no_jira
+stub("fetch_stories", fetch_stories)
+stub("fetch_finished_stories", fetch_finished_stories)
+stub("fetch_stories_for_epic", fetch_stories_for_epic)
+stub("fetch_stories_by_keys", fetch_stories_by_keys)
+stub("fetch_sprint_stories", lambda include_open, include_future, start_date_field=None, issue_types=None,
+     components=(): [])
+stub("fetch_status_changes", lambda issue_key: status_changes(issue_key))
+stub("fetch_all_status_changes", lambda issues: {i["key"]: status_changes(i["key"]) for i in issues})
+stub("fetch_backlog_order", lambda story_keys: {key: i for i, key in enumerate(sorted(story_keys))})
+stub("fetch_jira_fields", lambda: [{"id": "customfield_10410", "name": "Paid Feature"}])
+stub("fetch_epics", fetch_epics)
+stub("fetch_epic_worklog_hours", lambda epic_keys: {
+    key: {D(day): float(hours) for day, hours in WORKLOG_HOURS.get(key, {}).items()} for key in epic_keys})
+stub("fetch_icon_images", lambda urls: {ICON_URL[name]: uri for name, uri in ICONS.items()})
+# The demo chart loads the chart library from its CDN: the library is GPL-licensed, so it is not put in
+# the files of this repository
+stub("library_files", lambda: None)
 
 
-class FakeDatetime(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return cls.combine(AS_OF, time(10), tz)
+# The demo runs on the day of each plan, at 10:00
+stub("current_date", lambda: AS_OF)
+stub("current_time", lambda: datetime.combine(AS_OF, time(10)))
 
 
-js.date = FakeDate
-js.datetime = FakeDatetime
+def main(history):
+    """Write the demo files to the folder history, after removing the demo files already there."""
+    global AS_OF
+    # Every run makes the plans of five days again, for the comparison and the trend chart. Only the
+    # demo's own files are removed, so a wrong folder loses nothing else.
+    os.makedirs(history, exist_ok=True)
+    for pattern in ("plan-*.json", "gantt*.html", "stories.csv", "stories.html", "velocity.txt"):
+        for path in glob.glob(os.path.join(history, pattern)):
+            os.remove(path)
+    for run_date in ("2026-10-02", "2026-10-16", "2026-10-30", "2026-11-10", "2026-11-13"):
+        AS_OF = D(run_date)
+        with open(os.path.join(history, "gantt.html"), "w", encoding="utf-8") as f, contextlib.redirect_stdout(f):
+            js.run_gantt(CONFIG, history, D("2026-11-10") if run_date == "2026-11-13" else None)
 
-# Every run makes the plans of five days again, for the comparison and the trend chart
-history = os.path.join(HERE, "plannings")
-shutil.rmtree(history, ignore_errors=True)
-os.makedirs(history)
-for run_date in ("2026-10-02", "2026-10-16", "2026-10-30", "2026-11-10", "2026-11-13"):
-    AS_OF = D(run_date)
-    with open(os.path.join(history, "gantt.html"), "w", encoding="utf-8") as f, contextlib.redirect_stdout(f):
-        js.run_gantt(CONFIG, history, D("2026-11-10") if run_date == "2026-11-13" else None)
+    # The exports and the velocity use the same stories, on the day of the last plan. The velocity names
+    # its configuration file, so the run uses a path relative to the root of the repository.
+    os.chdir(os.path.dirname(HERE))
+    for name, write in (("stories.csv", lambda: js.run_export("csv", "demo/demo.toml")),
+                        ("stories.html", lambda: js.run_export("html", "demo/demo.toml")),
+                        ("velocity.txt", lambda: js.run_velocity("demo/demo.toml", 8))):
+        with open(os.path.join(history, name), "w", encoding="utf-8", newline="") as f, \
+                contextlib.redirect_stdout(f):
+            write()
 
-# The exports and the velocity use the same stories, on the day of the last plan. The velocity names
-# its configuration file, so the run uses a path relative to the root of the repository.
-os.chdir(os.path.dirname(HERE))
-for name, write in (("stories.csv", lambda: js.run_export("csv", "demo/demo.toml")),
-                    ("stories.html", lambda: js.run_export("html", "demo/demo.toml")),
-                    ("velocity.txt", lambda: js.run_velocity("demo/demo.toml", 8))):
-    with open(os.path.join(history, name), "w", encoding="utf-8", newline="") as f, contextlib.redirect_stdout(f):
-        write()
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Build the demo chart, exports and velocity from made-up data.")
+    parser.add_argument("outdir", nargs="?", default=os.path.join(HERE, "plannings"),
+                        help="folder to write to (default: demo/plannings). The demo files already there "
+                             "(plan-*.json, gantt*.html, stories.*, velocity.txt) are deleted first, so never "
+                             "use the folder of your own plan history")
+    main(os.path.abspath(parser.parse_args().outdir))

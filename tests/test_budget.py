@@ -76,8 +76,8 @@ class BudgetSeriesTest(unittest.TestCase):
 class FetchEpicWorklogHoursTest(unittest.TestCase):
     def fake(self, handler):
         original = js.jira_get
-        js.jira_get = handler
-        self.addCleanup(setattr, js, "jira_get", original)
+        js.defined_in("jira_get").jira_get = handler
+        self.addCleanup(setattr, js.defined_in("jira_get"), "jira_get", original)
 
     def test_sums_all_worklogs_per_monday_and_paginates(self):
         logs = [{"started": "2026-11-03T09:00:00.000+0100", "timeSpentSeconds": 3600},
@@ -131,6 +131,12 @@ class BudgetHtmlTest(unittest.TestCase):
         self.assertEqual(result.count('data-active="0"'), 1)
         self.assertIn("Budget per epic", result)
         self.assertIn("Baseline 550 h \u00b7 Spent 107 h \u00b7 EAC 411 h", result)
+
+    def test_budget_is_a_section_that_opens_and_closes(self):
+        result = js.budget_html([budget_series_entry()], ("in development",))
+        self.assertTrue(result.startswith('<details id="budget" open><summary><h3>Budget per epic</h3>'))
+        self.assertTrue(result.endswith("</details>"))
+        self.assertIn('<span class="budget-legend">', result.split("</summary>")[0])
 
     def test_budget_html_empty_without_weeks(self):
         empty = dict(budget_series_entry(), weeks=[], spent=[], eac=[])

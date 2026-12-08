@@ -16,9 +16,13 @@ From the repository root, run:
 python3 demo/demo.py
 ```
 
-Open `demo/plannings/gantt.html` in your browser. The script recreates `demo/plannings/` and
-writes the four demo files and the plan snapshots there. If a change to `jira_smurf.py` affects
-the demo output, rerun the script and commit the updated demo files with your change.
+Open `demo/plannings/gantt.html` in your browser. The script writes the four demo files and the
+plan snapshots to `demo/plannings/`, in place of those already there. To write them to another
+folder, pass it: `python3 demo/demo.py /tmp/smurf-demo`. Before it writes, the script deletes
+`plan-*.json`, `gantt*.html`, `stories.csv`, `stories.html` and `velocity.txt` in that folder, so
+never pass the folder of your own plan history. If a change to the code affects the demo
+output, rerun the script and commit the updated demo files with your change. A test fails until you
+do. The script does not read `.env` and never contacts Jira.
 
 ## What the demo shows
 
@@ -27,8 +31,8 @@ dates between 2 October and 13 November 2026 to populate the **Compare with plan
 trend chart. The final chart shows the plan at 10:00 on 13 November and opens with 10 November
 selected for comparison. Between those plans, three stories are added and one is removed. SHOP-25
 gains points, SHOP-26 is blocked, and SHOP-62 loses points, so it and the stories scheduled after
-it finish earlier. The chart's date marker and **Today** button use the time of the final plan.
-The comparison uses the actual current date.
+it finish earlier. The chart's date marker, the **Today** button and the comparison all use the
+time of the final plan, so the chart looks the same on any day.
 
 The settings are in [`demo.toml`](demo.toml). SHOP-16 and SHOP-34 have no story points, so the
 planner uses their Original estimate from Jira. SHOP-42 has both estimates, so the default

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import openpyxl
 import requests
 
-import jira_smurf
+from smurf import cli, jira_api
 
 try:
     import tomllib
@@ -139,6 +139,7 @@ def load_hours_config(path="hours.toml"):
         if not isinstance(key, str) or not key.strip():
             print(f"Error: budget '{name}' in {path} needs an epic key, e.g. \"{name}\" = \"PROJ-123\"", file=sys.stderr)
             sys.exit(1)
+        jira_api.check_issue_keys([key], f"budget '{name}'", path)
         budgets[name] = key.strip().upper()
     return HoursConfig(budgets=budgets, start_date=start)
 
@@ -179,7 +180,13 @@ def comment_for(row):
 
 
 def _adf_text(node):
-    """Flatten an Atlassian Document Format comment to plain text."""
+    """Flatten an Atlassian Document Format comment to plain text; Data Center already gives plain text.
+
+    Unlike smurf.issue_data.adf_text, this keeps a line break between paragraphs, so the comment reads
+    as it was written and the Qics #ID marker at its end is still found.
+    """
+    if isinstance(node, str):
+        return node
     if not isinstance(node, dict):
         return ""
     if node.get("type") == "text":
@@ -188,23 +195,18 @@ def _adf_text(node):
     return "\n".join(parts) if node.get("type") == "doc" else "".join(parts)
 
 
-def find_qics_issue_keys():
-    """Return the keys of all issues with a worklog whose comment mentions Qics.
+def find_qics_issue_keys(projects=()):
+    """Return the keys of the issues with a worklog whose comment mentions Qics, in the given projects
+    or else in all of them.
 
-    These include epics that are no longer in [budgets], so worklogs of a remapped budget are found.
+    These include epics that are no longer in [budgets], so worklogs of a budget that moved to another
+    epic in the same project are found. Worklogs in other projects are never touched, so after moving a
+    budget to an epic in another project, delete its old worklogs by hand.
     """
-    keys = []
-    next_page_token = None
-    while True:
-        params = {"jql": QICS_JQL, "fields": "key", "maxResults": jira_smurf.PAGE_SIZE}
-        if next_page_token:
-            params["nextPageToken"] = next_page_token
-        data = jira_smurf.jira_get("search/jql", params)
-        keys.extend(issue["key"] for issue in data.get("issues", []))
-        next_page_token = data.get("nextPageToken")
-        if not next_page_token:
-            break
-    return keys
+    jql = QICS_JQL
+    if projects:
+        jql += f" AND project in ({', '.join(jira_api.jql_string(p) for p in sorted(projects))})"
+    return [issue["key"] for issue in jira_api.search_issues(jql, "key")]
 
 
 def fetch_qics_worklogs(epics):
@@ -216,25 +218,18 @@ def fetch_qics_worklogs(epics):
     found = {}
     duplicates = []
     for epic in epics:
-        start_at = 0
-        while True:
-            page = jira_smurf.jira_get(f"issue/{epic}/worklog", {"startAt": start_at, "maxResults": 1000})
-            worklogs = page.get("worklogs", [])
-            for w in worklogs:
-                comment = _adf_text(w.get("comment"))
-                match = QICS_MARKER.search(comment)
-                if match:
-                    worklog = Worklog(
-                        id=str(w["id"]), epic=epic,
-                        started=datetime.strptime(w["started"], JIRA_STARTED_FORMAT),
-                        hours=w["timeSpentSeconds"] / 3600, comment=comment, qics_id=match.group(1))
-                    if worklog.qics_id in found:
-                        duplicates.append((found[worklog.qics_id], worklog))
-                    else:
-                        found[worklog.qics_id] = worklog
-            start_at += len(worklogs)
-            if not worklogs or start_at >= page.get("total", 0):
-                break
+        for w in jira_api.iter_worklogs(epic):
+            comment = _adf_text(w.get("comment"))
+            match = QICS_MARKER.search(comment)
+            if match:
+                worklog = Worklog(
+                    id=str(w["id"]), epic=epic,
+                    started=datetime.strptime(w["started"], JIRA_STARTED_FORMAT),
+                    hours=w["timeSpentSeconds"] / 3600, comment=comment, qics_id=match.group(1))
+                if worklog.qics_id in found:
+                    duplicates.append((found[worklog.qics_id], worklog))
+                else:
+                    found[worklog.qics_id] = worklog
     return found, duplicates
 
 
@@ -298,19 +293,20 @@ def plan_sync(rows, config, existing, duplicates=()):
 
 def _jira_write(method, path, body=None, params=None):
     """Send a POST, PUT or DELETE request to the Jira REST API."""
-    url = f"{jira_smurf.jira_api_url()}/rest/api/3/{path}"
-    resp = requests.request(method, url, json=body, params=params,
-                            auth=(jira_smurf.JIRA_EMAIL, jira_smurf.JIRA_API_TOKEN), timeout=60)
-    resp.raise_for_status()
+    jira_api.jira_request(method, path, params=params, body=body, timeout=60)
 
 
 def _worklog_body(row):
-    """Return the Jira request body for a Qics row."""
+    """Return the Jira request body for a Qics row. The comment is rich text (ADF) on Jira Cloud and
+    plain text on Data Center."""
+    comment = comment_for(row)
+    if jira_api.is_cloud():
+        comment = {"type": "doc", "version": 1, "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": comment}]}]}
     return {
         "started": row.started.strftime(JIRA_STARTED_FORMAT),
         "timeSpentSeconds": round(row.hours * 3600),
-        "comment": {"type": "doc", "version": 1, "content": [
-            {"type": "paragraph", "content": [{"type": "text", "text": comment_for(row)}]}]},
+        "comment": comment,
     }
 
 
@@ -397,11 +393,13 @@ def main(argv):
     if args.delete_missing and not args.apply:
         print("Error: --delete-missing only works together with --apply", file=sys.stderr)
         sys.exit(1)
+    jira_api.validate_config(require_project=False)
 
     config = load_hours_config(args.config)
     rows = read_qics_rows(args.export)
     try:
-        keys = sorted(set(config.budgets.values()) | set(find_qics_issue_keys()))
+        projects = {key.rsplit("-", 1)[0] for key in config.budgets.values()}
+        keys = sorted(set(config.budgets.values()) | set(find_qics_issue_keys(projects)))
         existing, duplicates = fetch_qics_worklogs(keys)
     except requests.RequestException as e:
         print(f"Error: could not read worklogs from Jira: {e}", file=sys.stderr)
@@ -412,5 +410,11 @@ def main(argv):
     print_report(plan, applied=args.apply, delete_missing=args.delete_missing)
 
 
-if __name__ == "__main__":
+def run():
+    """The jira-smurf-import-hours command: read .env, then run main(). Importing this module never reads .env."""
+    cli.load_env_files()
     main(sys.argv[1:])
+
+
+if __name__ == "__main__":
+    run()

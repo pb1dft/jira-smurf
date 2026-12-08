@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jira-smurf"
+# The tool has no version numbers yet; CHANGES.md lists what changed each week
+version = "0.0.0"
+description = "Plan Jira stories in an interactive Gantt chart, and export them, from Jira Cloud or Data Center"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = [
+    "requests",
+    "python-dotenv",
+    "tomli; python_version < '3.11'",
+    "openpyxl",
+]
+
+[project.scripts]
+jira-smurf = "smurf.cli:run"
+jira-smurf-import-hours = "import_hours:run"
+
+[tool.setuptools]
+packages = ["smurf"]
+py-modules = ["jira_smurf", "import_hours"]
+
+[tool.setuptools.package-data]
+smurf = ["templates/*"]
