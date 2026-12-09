@@ -172,8 +172,13 @@ To open the chart through a reverse proxy, such as nginx, set these in `.env`:
 
 The server has no login, so let the proxy ask for one. The **Refresh from Jira** button works
 through the proxy. The chart also works under a path such as `/gantt/`: the proxy may remove that
-prefix or pass it on, and the chart opens at both `/gantt` and `/gantt/`. A refresh fetches all
-stories from Jira before it answers, so let the proxy wait long enough. For nginx:
+prefix or pass it on. A refresh fetches all stories from Jira before it answers, so let the proxy
+wait long enough.
+
+Without these settings `serve` works as before, on this computer only, so you need them only when
+you use a proxy.
+
+For nginx:
 
 ```nginx
 location /gantt/ {
@@ -183,6 +188,25 @@ location /gantt/ {
     proxy_read_timeout   300s;
 }
 ```
+
+nginx sends `/gantt`, without the slash, on to `/gantt/` by itself.
+
+For Apache, with `mod_proxy`, `mod_proxy_http` and `mod_auth_basic` on:
+
+```apache
+RedirectMatch ^/gantt$ /gantt/
+<Location /gantt/>
+    AuthType Basic
+    AuthName "Gantt"
+    AuthUserFile /etc/apache2/gantt.htpasswd
+    Require valid-user
+    ProxyPass        http://127.0.0.1:8000/ timeout=300
+    ProxyPassReverse http://127.0.0.1:8000/
+</Location>
+```
+
+Make the password file with `htpasswd -c`, for nginx as well as Apache. With either proxy on another
+machine, replace `127.0.0.1` by the address of the computer that runs `serve`.
 
 See [plan history and trends](history.md) or [share a chart through Google Drive](sharing.md).
 
