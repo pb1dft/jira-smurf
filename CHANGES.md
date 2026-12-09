@@ -6,6 +6,11 @@ The tool has no version numbers yet. This file lists what changed each week, new
 
 ### Added
 
+- `serve` can run behind a reverse proxy, also under a path such as `/gantt`, with a working
+  **Refresh from Jira** button. Set the name of the chart in `SERVE_ALLOWED_HOSTS` in `.env`, and the
+  address to listen on in `SERVE_HOST`, or pass `--allow-host` and `--host`. The server has no login,
+  so let the proxy ask for one. The documentation has examples for nginx and Apache. See
+  [Behind a reverse proxy](documentation/gantt-chart.md#behind-a-reverse-proxy).
 - Jira Data Center and Jira Server (on-premise) are supported, with a personal access token or a
   username and password. The tool detects whether `JIRA_URL` is Jira Cloud or Data Center, or you
   set `JIRA_DEPLOYMENT` in `.env`. See

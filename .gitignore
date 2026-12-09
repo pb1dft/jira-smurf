@@ -25,9 +25,11 @@ build/
 uv.lock
 *.pyc
 .venv/
+venv/
 
 # macOS
 .DS_Store
 
 # Editors
 .vscode/
+*.code-workspace

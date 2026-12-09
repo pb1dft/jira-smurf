@@ -80,7 +80,7 @@ def build_parser():
 
     add_component_options(gantt_parser)
 
-    serve_parser = subparsers.add_parser("serve", help="serve the Gantt chart on localhost, with a button to refresh it from Jira")
+    serve_parser = subparsers.add_parser("serve", help="serve the Gantt chart, by default on localhost, with a button to refresh it from Jira")
     serve_parser.add_argument("-c", "--config", metavar="FILE", default="gantt.toml",
                               help="planning configuration (default: gantt.toml)")
     serve_parser.add_argument("--history", metavar="DIR",
@@ -90,6 +90,12 @@ def build_parser():
                               help="compare with the latest snapshot on or before this date when the chart opens; "
                                    "without a date, with the latest snapshot before the current day")
     add_component_options(serve_parser)
+    serve_parser.add_argument("--host", metavar="ADDRESS", default=os.environ.get("SERVE_HOST", "").strip() or "127.0.0.1",
+                              help="address to listen on, such as 0.0.0.0 for all network interfaces "
+                                   "(default: SERVE_HOST in .env, or else 127.0.0.1)")
+    serve_parser.add_argument("--allow-host", metavar="NAME", action="append", dest="allowed_hosts",
+                              help="a name the chart may be opened by besides localhost, such as the name of "
+                                   "a reverse proxy; repeat it for more names (default: SERVE_ALLOWED_HOSTS in .env)")
     serve_parser.add_argument("--port", metavar="N", type=int, default=8000, help="port to listen on (default: 8000)")
     serve_parser.add_argument("--no-open", action="store_true", help="do not open the chart in the browser")
 
@@ -126,7 +132,10 @@ def main():
         commands.run_velocity(args.config, args.weeks)
         return
     if args.command == "serve":
-        serve.run_serve(args.config, args.history, args.since, args.port, not args.no_open, chosen_components(args))
+        allowed_hosts = (serve.parse_host_names(" ".join(args.allowed_hosts)) if args.allowed_hosts
+                         else serve.parse_host_names(os.environ.get("SERVE_ALLOWED_HOSTS", "")))
+        serve.run_serve(args.config, args.history, args.since, args.port, not args.no_open, chosen_components(args),
+                        args.host, allowed_hosts)
         return
 
     output = open(args.output, "w", encoding="utf-8", newline="") if args.output else sys.stdout

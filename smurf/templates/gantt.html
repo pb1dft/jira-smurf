@@ -349,8 +349,9 @@
   <div>Fetching the stories from Jira…</div>
 </div>
 <script>
-// The refresh button works only on the page of "jira_smurf.py serve", which runs on this computer
-if (location.protocol.startsWith("http") && ["localhost", "127.0.0.1"].includes(location.hostname)) {
+// The refresh button works only on the page of "jira_smurf.py serve", which marks its page with this
+// tag, also behind a reverse proxy. Saved charts do not have it.
+if (location.protocol.startsWith("http") && document.querySelector('meta[name="jira-smurf-serve"]')) {
   document.getElementById("refresh-button").hidden = false;
 }
 // The error of a failed refresh. For an HTML page, the message is its title and the detail its text.
@@ -379,7 +380,11 @@ function refreshChart() {
   button.textContent = "Refreshing…";
   errorLine.hidden = true;
   overlay.hidden = false;
-  fetch("refresh", {method: "POST", headers: {"X-Jira-Smurf": "refresh"}})
+  // Behind a reverse proxy the chart can be at a path such as /gantt, without a slash at the end;
+  // a plain relative "refresh" would then leave that path
+  const path = location.pathname;
+  const refreshUrl = path.endsWith("/") || /\.html?$/.test(path) ? "refresh" : path + "/refresh";
+  fetch(refreshUrl, {method: "POST", headers: {"X-Jira-Smurf": "refresh"}})
     .then(response => response.text().then(text => {
       if (!response.ok) throw refreshError(response, text);
       location.reload();
