@@ -154,11 +154,35 @@ chart. When a refresh fails, one red line under the button shows the error; hove
 the whole message, and close it with the ×. When the refreshed chart cannot be stored in the
 `--history` folder, the line says so; the chart in the browser is still up to date.
 
-The server binds only to `127.0.0.1`, because the chart contains Jira data. It takes the port before
-it fetches from Jira, so a port in use stops `serve` at once. Open the chart as `localhost` or
-`127.0.0.1`. The server refuses requests for any other name, such as the computer's own name, so
-another web site cannot read the chart, and no other site can show the chart in a frame. A chart
-opened directly from a file, or from another web server, has no refresh button.
+By default the server binds only to `127.0.0.1`, because the chart contains Jira data. It takes the
+port before it fetches from Jira, so a port in use stops `serve` at once. Open the chart as
+`localhost` or `127.0.0.1`. The server refuses requests for any other name, such as the computer's
+own name, so another web site cannot read the chart, and no other site can show the chart in a
+frame. A chart opened directly from a file, or from another web server, has no refresh button.
+
+### Behind a reverse proxy
+
+To open the chart through a reverse proxy, such as nginx, set these in `.env`:
+
+- `SERVE_ALLOWED_HOSTS`: the name of the chart in the browser, such as `gantt.example.org`. The
+  server accepts this name besides `localhost`; separate more names with commas. Or pass
+  `--allow-host`.
+- `SERVE_HOST`: only when the proxy runs on another machine or in another container, the address
+  to listen on, such as `0.0.0.0`. Or pass `--host`.
+
+The server has no login, so let the proxy ask for one. The **Refresh from Jira** button works
+through the proxy. The chart also works under a path such as `/gantt/`: the proxy may remove that
+prefix or pass it on, and the chart opens at both `/gantt` and `/gantt/`. A refresh fetches all
+stories from Jira before it answers, so let the proxy wait long enough. For nginx:
+
+```nginx
+location /gantt/ {
+    auth_basic           "Gantt";
+    auth_basic_user_file /etc/nginx/gantt.htpasswd;
+    proxy_pass           http://127.0.0.1:8000/;
+    proxy_read_timeout   300s;
+}
+```
 
 See [plan history and trends](history.md) or [share a chart through Google Drive](sharing.md).
 

@@ -38,6 +38,8 @@ Set these values in `.env`:
 | `JIRA_DEPLOYMENT`         | Optional: `cloud` or `datacenter`. Without it, the tool detects which one `JIRA_URL` is       |
 | `JIRA_USERNAME`           | Optional, Data Center only: log in with this username and its password in `JIRA_API_TOKEN`     |
 | `JIRA_EPIC_LINK_FIELD`    | Optional Epic Link field; defaults to `customfield_10014` on Cloud and is looked up on Data Center |
+| `SERVE_HOST`              | Optional address for `serve` to listen on; defaults to `127.0.0.1`, this computer only         |
+| `SERVE_ALLOWED_HOSTS`     | Optional names the chart of `serve` may be opened by, such as that of a reverse proxy          |
 
 Use `python jira_smurf.py fields` to find the story-points field.
 
